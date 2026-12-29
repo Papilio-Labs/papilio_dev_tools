@@ -6,6 +6,7 @@ module tb_simple;
     initial begin
         $display("Simple test");
         #100;
+        $display("PASS: tb_simple finished");
         $finish;
     end
 endmodule

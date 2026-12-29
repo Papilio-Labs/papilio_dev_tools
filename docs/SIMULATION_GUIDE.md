@@ -226,7 +226,7 @@ module tb_my_module;
         
         // More tests...
         
-        $display("=== All Tests Passed ===");
+        $display("=== PASS: All tests passed ===");
         $finish;
     end
     

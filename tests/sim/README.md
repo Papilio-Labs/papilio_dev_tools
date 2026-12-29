@@ -56,7 +56,7 @@ module tb_module_name;
         
         // Test cases here
         
-        $display("=== All Tests Passed ===");
+        $display("=== PASS: All tests passed ===");
         $finish;
     end
 endmodule
@@ -67,3 +67,8 @@ endmodule
 - [../../AI_SKILL.md](../../AI_SKILL.md) - Simulation workflows
 - [../../docs/SIMULATION_GUIDE.md](../../docs/SIMULATION_GUIDE.md) - Detailed guide
 - [../../docs/VCD_ANALYSIS_GUIDE.md](../../docs/VCD_ANALYSIS_GUIDE.md) - VCD analysis
+
+
+## Running other libraries
+
+`python run_all_sims.py --libraries [names] [--root DIR]` runs the `tests/sim/tb_*.v` testbenches of sibling library clones (default: the five Phase 1 libraries) and finds the gateware each testbench needs. A testbench passes only if vvp exits 0, it prints no ERROR/FAIL/FAILED/TIMEOUT/MISMATCH word and it prints a PASS line. `python test_run_sim.py` tests that judgement.

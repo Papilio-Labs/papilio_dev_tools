@@ -140,7 +140,7 @@ module tb_module_name;
         test_case_2();
         test_case_3();
         
-        $display("=== All Tests Passed ===");
+        $display("=== PASS: All tests passed ===");
         $finish;
     end
     

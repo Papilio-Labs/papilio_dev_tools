@@ -615,6 +615,9 @@ When hardware fails:
 
 ### Critical Rules
 1. ✅ **ALWAYS** use scripts (run_all_sims.py, run_sim.py) - never invoke iverilog/vvp directly
+   - vvp exits 0 even when a testbench reports errors; the scripts judge the output (ERROR/FAIL/FAILED/TIMEOUT/MISMATCH words fail, a PASS line is required)
+   - `python tests/sim/run_all_sims.py --libraries` runs every testbench of the five Phase 1 libraries and finds their gateware automatically
+   - Install steps for Windows, macOS and Linux are in README.md
 2. ✅ **ALWAYS** use parse_vcd.py for VCD analysis - cannot use GTKWave GUI
 3. ✅ **ALWAYS** fetch specifications autonomously before writing testbenches
 4. ✅ **CAN** create filtered VCD files for human visualization

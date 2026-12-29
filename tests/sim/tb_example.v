@@ -69,7 +69,7 @@ module tb_example;
         $display("  PASS: Counter reached 10 at time %0t", $time);
         
         // Test complete
-        $display("=== All Tests Passed ===");
+        $display("=== PASS: All tests passed ===");
         $finish;
     end
     

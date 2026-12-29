@@ -19,6 +19,7 @@ import os
 import platform
 import subprocess
 import argparse
+import re
 from pathlib import Path
 
 
@@ -80,6 +81,16 @@ def setup_environment():
         return None
 
 
+def tool_env(oss_cad_path):
+    """Environment for running iverilog/vvp: the OSS CAD Suite bin and lib folders first on PATH
+    (Windows). Arguments are passed as a list, so paths with spaces need no quoting."""
+    env = os.environ.copy()
+    if platform.system() == "Windows" and oss_cad_path:
+        folders = [os.path.join(oss_cad_path, "bin"), os.path.join(oss_cad_path, "lib")]
+        env["PATH"] = os.pathsep.join([f for f in folders if os.path.isdir(f)] + [env.get("PATH", "")])
+    return env
+
+
 def compile_verilog(sources, output, include_dirs=None, standard="2012", oss_cad_path=None):
     """
     Compile Verilog sources with iverilog
@@ -111,22 +122,12 @@ def compile_verilog(sources, output, include_dirs=None, standard="2012", oss_cad
     # Add source files
     iverilog_cmd.extend(sources)
     
-    # On Windows, wrap with cmd /c "call environment.bat && ..."
-    if platform.system() == "Windows" and oss_cad_path:
-        env_bat = os.path.join(oss_cad_path, "environment.bat")
-        if os.path.exists(env_bat):
-            # Build the full command string for cmd - use quotes properly
-            iverilog_cmd_str = " ".join(iverilog_cmd)
-            cmd = ["cmd", "/c", f'call {env_bat} && {iverilog_cmd_str}']
-        else:
-            cmd = iverilog_cmd
-    else:
-        cmd = iverilog_cmd
+    cmd = iverilog_cmd
     
     print(f"Compiling: {' '.join(iverilog_cmd)}", file=sys.stderr)
     
     try:
-        result = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        result = subprocess.run(cmd, check=True, capture_output=True, text=True, env=tool_env(oss_cad_path))
         
         if result.stdout:
             print(result.stdout, file=sys.stderr)
@@ -149,49 +150,70 @@ def compile_verilog(sources, output, include_dirs=None, standard="2012", oss_cad
         return False
 
 
-def run_simulation(vvp_file, oss_cad_path=None):
+# Words a testbench prints when something went wrong. vvp exits 0 even then, so the
+# output is the verdict, not the exit code.
+FAIL_MARKERS = re.compile(r"\b(ERRORS?|FAIL|FAILED|FAILURES?|TIMEOUT|MISMATCH)\b")
+# Summary counters such as "FAIL=0", "FAILED: 0" or "ERRORS = 0" report no failure.
+# Only a counter field qualifies: the 0 must end the line or be followed by a separator or another
+# KEY=value field, so a real message such as "ERROR: 0 returned; expected 1" is still a failure.
+ZERO_COUNT = re.compile(r"\b(ERRORS?|FAIL(ED|URES?)?)\s*[=:]\s*0\b(?=\s*(?:$|[,;|]|[A-Z_]+\s*[=:]))")
+PASS_MARKER = re.compile(r"\bPASS(ED)?\b")
+
+
+def evaluate_output(text, returncode=0, require_pass=False):
     """
-    Run compiled simulation with vvp
-    
+    Decide whether a simulation passed from its output and exit code.
+
+    Returns (ok, reason). A simulation fails if vvp exited non-zero, if any output line
+    contains ERROR, FAIL, FAILED, FAILURE, TIMEOUT or MISMATCH as a whole upper-case word,
+    or (with require_pass) if no line contains PASS or PASSED. A testbench that prints
+    nothing therefore cannot pass silently when require_pass is set.
+    """
+    if returncode != 0:
+        return False, f"vvp exited with code {returncode}"
+    for line in text.splitlines():
+        if FAIL_MARKERS.search(ZERO_COUNT.sub("", line)):
+            return False, f"failure reported: {line.strip()}"
+    if require_pass and not PASS_MARKER.search(text):
+        return False, "testbench printed no PASS line"
+    return True, "ok"
+
+
+def run_simulation(vvp_file, oss_cad_path=None, require_pass=False):
+    """
+    Run compiled simulation with vvp and judge its output
+
     Args:
         vvp_file: Compiled .vvp file
         oss_cad_path: Path to OSS CAD Suite on Windows (for environment.bat)
-    
+        require_pass: also fail when the testbench prints no PASS line
+
     Returns:
-        True if simulation succeeded, False otherwise
+        True if the simulation ran and reported no failure, False otherwise
     """
     vvp_cmd = ["vvp", vvp_file]
-    
-    # On Windows, wrap with cmd /c "call environment.bat && ..."
-    if platform.system() == "Windows" and oss_cad_path:
-        env_bat = os.path.join(oss_cad_path, "environment.bat")
-        if os.path.exists(env_bat):
-            # Build the full command string for cmd - use quotes properly
-            vvp_cmd_str = " ".join(vvp_cmd)
-            cmd = ["cmd", "/c", f'call {env_bat} && {vvp_cmd_str}']
-        else:
-            cmd = vvp_cmd
-    else:
-        cmd = vvp_cmd
-    
+
+    cmd = vvp_cmd
+
     print(f"Running simulation: {' '.join(vvp_cmd)}", file=sys.stderr)
     print("="*60, file=sys.stderr)
-    
+
     try:
-        result = subprocess.run(cmd, check=True)
-        
-        print("="*60, file=sys.stderr)
-        print(f"[PASS] Simulation complete", file=sys.stderr)
-        return True
-        
-    except subprocess.CalledProcessError as e:
-        print("="*60, file=sys.stderr)
-        print(f"[FAIL] Simulation failed with exit code {e.returncode}", file=sys.stderr)
-        return False
+        result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=tool_env(oss_cad_path))
     except FileNotFoundError:
         print(f"[ERROR] vvp not found!", file=sys.stderr)
         print(f"   Make sure Icarus Verilog or OSS CAD Suite is installed.", file=sys.stderr)
         return False
+
+    output = (result.stdout or "") + "\n" + (result.stderr or "")
+    print(output)
+    print("="*60, file=sys.stderr)
+    ok, reason = evaluate_output(output, result.returncode, require_pass)
+    if ok:
+        print("[PASS] Simulation complete", file=sys.stderr)
+    else:
+        print(f"[FAIL] Simulation failed: {reason}", file=sys.stderr)
+    return ok
 
 
 def main():
@@ -228,6 +250,8 @@ Note: This script automatically handles environment setup.
                        help='Verilog standard (default: 2012)')
     parser.add_argument('--compile-only', action='store_true',
                        help='Compile only, do not run simulation')
+    parser.add_argument('--require-pass', action='store_true',
+                       help='Also fail if the testbench prints no PASS line')
     
     args = parser.parse_args()
     
@@ -248,7 +272,7 @@ Note: This script automatically handles environment setup.
     
     # Run simulation (unless compile-only)
     if not args.compile_only:
-        success = run_simulation(args.output, oss_cad_path=oss_cad_path)
+        success = run_simulation(args.output, oss_cad_path=oss_cad_path, require_pass=args.require_pass)
         if not success:
             return 1
     

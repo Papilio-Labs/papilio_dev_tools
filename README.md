@@ -20,12 +20,46 @@ This library provides:
 
 ## For Developers
 
+### Install
+
+The scripts need Python 3.8 or newer and Icarus Verilog (`iverilog` and `vvp`). Hardware tests also need
+PlatformIO. GTKWave is optional, for looking at waveforms.
+
+**Windows**
+1. Install Python from python.org (tick "Add python.exe to PATH").
+2. Download the OSS CAD Suite from <https://github.com/YosysHQ/oss-cad-suite-build/releases> (the Windows x64 `.exe`
+   self-extracting archive) and extract it to `C:\oss-cad-suite`. `run_sim.py` finds that folder by itself; in your
+   own shell, run `C:\oss-cad-suite\environment.bat` first (or add its `bin` and `lib` folders to `PATH`).
+3. For hardware tests, in a virtual environment: `py -m venv .venv`, `.venv\Scripts\activate`, `pip install platformio`.
+
+**macOS**
+```bash
+brew install python icarus-verilog gtkwave      # gtkwave is optional
+# Only for hardware tests. Use a virtual environment: Homebrew Python refuses global pip installs.
+python3 -m venv .venv && source .venv/bin/activate
+pip install platformio
+```
+
+**Linux (Debian/Ubuntu)**
+```bash
+sudo apt install python3 python3-venv iverilog gtkwave   # gtkwave is optional
+# Only for hardware tests. Use a virtual environment: Debian 12+ and Ubuntu 24.04+ refuse global pip installs.
+python3 -m venv .venv && source .venv/bin/activate
+pip install platformio
+```
+
+Check it works: `iverilog -V` and `python tests/sim/run_all_sims.py`.
+
 ### Quick Start
 
 1. **Simulation Testing**
    ```bash
-   # Run simulations (automatically handles environment setup)
+   # Run this library's own simulations (automatically handles environment setup)
    python tests/sim/run_all_sims.py
+
+   # Run the testbenches of the five Phase 1 libraries cloned next to this one
+   # (or pass library names and --root; sources are found automatically)
+   python tests/sim/run_all_sims.py --libraries
    
    # Analyze VCD output
    python scripts/parse_vcd.py output.vcd
@@ -63,7 +97,7 @@ This library provides:
 - **run_sim.py** - Cross-platform simulation runner
   - Automatic environment setup (OSS CAD Suite)
   - Handles iverilog paths and configuration
-  - Error reporting
+  - A run fails when the testbench prints ERROR, FAIL, FAILED, TIMEOUT or MISMATCH (vvp itself always exits 0), and with `--require-pass` also when it prints no PASS line
 
 - **run_regression_tests.py** - Test automation template
   - Run simulation and hardware tests
