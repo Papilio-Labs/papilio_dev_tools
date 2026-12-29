@@ -1,2 +1,10 @@
 __pycache__/
 *.pyc
+# PlatformIO build output and libraries
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# Simulation artifacts
+*.vvp
+*.vcd
