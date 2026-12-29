@@ -30,18 +30,22 @@ PlatformIO. GTKWave is optional, for looking at waveforms.
 2. Download the OSS CAD Suite from <https://github.com/YosysHQ/oss-cad-suite-build/releases> (the Windows x64 `.exe`
    self-extracting archive) and extract it to `C:\oss-cad-suite`. `run_sim.py` finds that folder by itself; in your
    own shell, run `C:\oss-cad-suite\environment.bat` first (or add its `bin` and `lib` folders to `PATH`).
-3. For hardware tests: `pip install platformio`.
+3. For hardware tests, in a virtual environment: `py -m venv .venv`, `.venv\Scripts\activate`, `pip install platformio`.
 
 **macOS**
 ```bash
 brew install python icarus-verilog gtkwave      # gtkwave is optional
-pip3 install platformio                          # only for hardware tests
+# Only for hardware tests. Use a virtual environment: Homebrew Python refuses global pip installs.
+python3 -m venv .venv && source .venv/bin/activate
+pip install platformio
 ```
 
 **Linux (Debian/Ubuntu)**
 ```bash
-sudo apt install python3 python3-pip iverilog gtkwave   # gtkwave is optional
-pip3 install platformio                                  # only for hardware tests
+sudo apt install python3 python3-venv iverilog gtkwave   # gtkwave is optional
+# Only for hardware tests. Use a virtual environment: Debian 12+ and Ubuntu 24.04+ refuse global pip installs.
+python3 -m venv .venv && source .venv/bin/activate
+pip install platformio
 ```
 
 Check it works: `iverilog -V` and `python tests/sim/run_all_sims.py`.

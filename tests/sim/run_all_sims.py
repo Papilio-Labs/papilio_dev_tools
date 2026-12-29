@@ -78,7 +78,8 @@ def instantiated(text, names):
     """Names from `names` that the (comment-free) text instantiates."""
     found = set()
     for name in names:
-        if re.search(rf"\b{re.escape(name)}\b\s*(#\s*\(|\w+\s*\()", text):
+        # "name #(...) inst (", "name inst (" and instance arrays "name inst[0:3] ("
+        if re.search(rf"\b{re.escape(name)}\b\s*(#\s*\(|\w+\s*(\[[^\]]*\]\s*)?\()", text):
             found.add(name)
     return found
 
@@ -98,7 +99,7 @@ def resolve_sources(testbench, library, other_libraries):
                 seen_files.add(path.resolve())
                 sources.append(path)
                 queue.append(path)
-    include_dirs = {library / "gateware"}
+    include_dirs = {library / "gateware", testbench.parent}   # testbench.parent: helpers next to the testbench
     for path in sources:
         include_dirs.add(path.parent)
         for part in path.parents:

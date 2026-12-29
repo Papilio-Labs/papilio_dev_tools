@@ -81,6 +81,16 @@ def setup_environment():
         return None
 
 
+def tool_env(oss_cad_path):
+    """Environment for running iverilog/vvp: the OSS CAD Suite bin and lib folders first on PATH
+    (Windows). Arguments are passed as a list, so paths with spaces need no quoting."""
+    env = os.environ.copy()
+    if platform.system() == "Windows" and oss_cad_path:
+        folders = [os.path.join(oss_cad_path, "bin"), os.path.join(oss_cad_path, "lib")]
+        env["PATH"] = os.pathsep.join([f for f in folders if os.path.isdir(f)] + [env.get("PATH", "")])
+    return env
+
+
 def compile_verilog(sources, output, include_dirs=None, standard="2012", oss_cad_path=None):
     """
     Compile Verilog sources with iverilog
@@ -112,22 +122,12 @@ def compile_verilog(sources, output, include_dirs=None, standard="2012", oss_cad
     # Add source files
     iverilog_cmd.extend(sources)
     
-    # On Windows, wrap with cmd /c "call environment.bat && ..."
-    if platform.system() == "Windows" and oss_cad_path:
-        env_bat = os.path.join(oss_cad_path, "environment.bat")
-        if os.path.exists(env_bat):
-            # Build the full command string for cmd - use quotes properly
-            iverilog_cmd_str = " ".join(iverilog_cmd)
-            cmd = ["cmd", "/c", f'call {env_bat} && {iverilog_cmd_str}']
-        else:
-            cmd = iverilog_cmd
-    else:
-        cmd = iverilog_cmd
+    cmd = iverilog_cmd
     
     print(f"Compiling: {' '.join(iverilog_cmd)}", file=sys.stderr)
     
     try:
-        result = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        result = subprocess.run(cmd, check=True, capture_output=True, text=True, env=tool_env(oss_cad_path))
         
         if result.stdout:
             print(result.stdout, file=sys.stderr)
@@ -152,9 +152,11 @@ def compile_verilog(sources, output, include_dirs=None, standard="2012", oss_cad
 
 # Words a testbench prints when something went wrong. vvp exits 0 even then, so the
 # output is the verdict, not the exit code.
-FAIL_MARKERS = re.compile(r"\b(ERROR|FAIL|FAILED|FAILURE|TIMEOUT|MISMATCH)\b")
+FAIL_MARKERS = re.compile(r"\b(ERRORS?|FAIL|FAILED|FAILURES?|TIMEOUT|MISMATCH)\b")
 # Summary counters such as "FAIL=0", "FAILED: 0" or "ERRORS = 0" report no failure.
-ZERO_COUNT = re.compile(r"\b(ERRORS?|FAIL(ED|URES?)?)\s*[=:]\s*0\b")
+# Only a counter field qualifies: the 0 must end the line or be followed by a separator or another
+# KEY=value field, so a real message such as "ERROR: 0 returned; expected 1" is still a failure.
+ZERO_COUNT = re.compile(r"\b(ERRORS?|FAIL(ED|URES?)?)\s*[=:]\s*0\b(?=\s*(?:$|[,;|]|[A-Z_]+\s*[=:]))")
 PASS_MARKER = re.compile(r"\bPASS(ED)?\b")
 
 
@@ -191,28 +193,19 @@ def run_simulation(vvp_file, oss_cad_path=None, require_pass=False):
     """
     vvp_cmd = ["vvp", vvp_file]
 
-    # On Windows, wrap with cmd /c "call environment.bat && ..."
-    if platform.system() == "Windows" and oss_cad_path:
-        env_bat = os.path.join(oss_cad_path, "environment.bat")
-        if os.path.exists(env_bat):
-            vvp_cmd_str = " ".join(vvp_cmd)
-            cmd = ["cmd", "/c", f'call {env_bat} && {vvp_cmd_str}']
-        else:
-            cmd = vvp_cmd
-    else:
-        cmd = vvp_cmd
+    cmd = vvp_cmd
 
     print(f"Running simulation: {' '.join(vvp_cmd)}", file=sys.stderr)
     print("="*60, file=sys.stderr)
 
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+        result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=tool_env(oss_cad_path))
     except FileNotFoundError:
         print(f"[ERROR] vvp not found!", file=sys.stderr)
         print(f"   Make sure Icarus Verilog or OSS CAD Suite is installed.", file=sys.stderr)
         return False
 
-    output = (result.stdout or "") + (result.stderr or "")
+    output = (result.stdout or "") + "\n" + (result.stderr or "")
     print(output)
     print("="*60, file=sys.stderr)
     ok, reason = evaluate_output(output, result.returncode, require_pass)

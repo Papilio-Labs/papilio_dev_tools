@@ -56,7 +56,7 @@ module tb_module_name;
         
         // Test cases here
         
-        $display("=== All Tests Passed ===");
+        $display("=== PASS: All tests passed ===");
         $finish;
     end
 endmodule

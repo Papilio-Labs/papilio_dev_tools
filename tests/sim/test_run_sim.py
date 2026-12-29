@@ -31,6 +31,13 @@ class EvaluateOutput(unittest.TestCase):
         for text in ("PASS=14 FAIL=0", "PASSED: 5 FAILED: 0", "ERRORS = 0\nPASS"):
             self.assertTrue(run_sim.evaluate_output(text, 0, True)[0], text)
 
+    def test_plural_counters_with_nonzero_values_fail(self):
+        for text in ("PASS=3 ERRORS=2", "PASS=3 FAILURES=2", "FAILED: 1"):
+            self.assertFalse(run_sim.evaluate_output(text, 0, True)[0], text)
+
+    def test_message_starting_with_zero_still_fails(self):
+        self.assertFalse(run_sim.evaluate_output("PASS: first assertion\nERROR: 0 returned; expected 1", 0, True)[0])
+
     def test_nonzero_counter_fails(self):
         self.assertFalse(run_sim.evaluate_output("PASS=3 FAIL=2", 0)[0])
 
@@ -40,6 +47,12 @@ class EvaluateOutput(unittest.TestCase):
 
     def test_lower_case_words_in_prose_do_not_fail(self):
         self.assertTrue(run_sim.evaluate_output("Tests failed: 0\nerror handling ok\nPASS", 0, True)[0])
+
+
+class StreamJoin(unittest.TestCase):
+    def test_stderr_error_after_unterminated_stdout_is_seen(self):
+        # run_simulation joins the streams with a newline; the joined text must keep the ERROR word apart
+        self.assertFalse(run_sim.evaluate_output("PASS: good" + "\n" + "ERROR: bad", 0, True)[0])
 
 
 @unittest.skipUnless(shutil.which("iverilog") and shutil.which("vvp"), "iverilog not on PATH")
